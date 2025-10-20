@@ -1,7 +1,7 @@
 [
-  "Face",
-  "Head",
-  "Outfit",
-  "Skin",
-  "Background"
+  "face",
+  "head",
+  "body",
+  "type",
+  "background"
 ]

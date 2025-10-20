@@ -98,3 +98,36 @@ export async function deleteCustomToken(id: string) {
   if (!res.ok) throw new Error("deleteCustomToken failed");
   return res.json();
 }
+
+// get & save allocation
+export async function getSubtagAllocation(tag?: string) {
+  const url = tag ? `${process.env.NEXT_PUBLIC_API_URL}/api/subtag-allocation?tag=${encodeURIComponent(tag)}`
+                  : `${process.env.NEXT_PUBLIC_API_URL}/api/subtag-allocation`;
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error("Failed to load allocation");
+  return res.json();
+}
+
+export async function saveSubtagAllocation(payload: {
+  tag: string;
+  mode?: "percent";
+  subtags: Record<string, number>;
+  locked?: Record<string, boolean>;
+}) {
+  const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/subtag-allocation`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function previewSubtagPlan(tag: string, amount: number) {
+  const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/subtag-plan?tag=${encodeURIComponent(tag)}&amount=${amount}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error("Failed to preview plan");
+  return res.json() as Promise<{ tag: string; amount: number; plan: { subtag: string; percent: number; count: number }[] }>;
+}
+

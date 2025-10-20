@@ -415,6 +415,49 @@ function buildComboKey(chosenByTrait, drawOrder) {
   return parts.join("|");
 }
 
+// === Alloc Config
+const allocPath = path.join(__dirname, "utils", "subtagAlloc.json");
+function readAlloc() {
+  if (!fs.existsSync(allocPath)) return { tags: {} };
+  try {
+    return JSON.parse(fs.readFileSync(allocPath, "utf8")) || { tags: {} };
+  } catch {
+    return { tags: {} };
+  }
+}
+
+// === Enforce Allocation
+function enforceAlloc(options, traitSan, opts) {
+  const out = [];
+  for (const cand of options) {
+    const hits = _tagsForChoice(opts.tagIndex, traitSan, sanitize(cand.value));
+    if (!hits || hits.length === 0) {
+      out.push(cand);
+      continue;
+    }
+
+    let allowed = true;
+    for (const { group, tag } of hits) {
+      const cfg = opts.allocConfig?.tags?.[group];
+      if (!cfg) continue;
+      const targetPct = cfg.subtags?.[tag];
+      if (targetPct == null) continue;
+
+      const total = Number(opts.totalCount || currentProgress.total || 100);
+      const maxCount = Math.round((targetPct / 100) * total);
+
+      opts.allocState[group] ??= {};
+      opts.allocState[group][tag] ??= 0;
+      if (opts.allocState[group][tag] >= maxCount) {
+        allowed = false;
+        break;
+      }
+    }
+    if (allowed) out.push(cand);
+  }
+  return out.length > 0 ? out : options;
+}
+
 // 🚀 Generate 1 NFT (TOKEN_ID ONLY)
 async function generateOneNFT(
   token_id,
@@ -529,7 +572,10 @@ async function generateOneNFT(
         tagIndex,
         activeTagChoice
       );
-      const optionsToUse = tagFiltered.length > 0 ? tagFiltered : validOptions;
+      let optionsToUse = tagFiltered.length > 0 ? tagFiltered : validOptions;
+
+      // Enforce allocation (limit sesuai target %)
+      optionsToUse = enforceAlloc(optionsToUse, traitSan, opts);
 
       await checkpoint();
 
@@ -650,7 +696,7 @@ async function generateOneNFT(
         // catat pilihan
         chosenByTrait[traitSan] = picked;
 
-        // kunci grup tag bila trait ini lengkap
+        // kunci grup tag bila trait ini lengkap + update allocState
         const hitsAfterPick = _tagsForChoice(
           tagIndex,
           traitSan,
@@ -658,6 +704,10 @@ async function generateOneNFT(
         );
         for (const { group, tag } of hitsAfterPick) {
           const def = tagIndex.groups[group];
+          if (opts.allocConfig?.tags?.[group]?.subtags?.[tag] != null) {
+            opts.allocState[group] ??= {};
+            opts.allocState[group][tag] = (opts.allocState[group][tag] || 0) + 1;
+          }
           if (!activeTagChoice[group] && def.completeByTrait.has(traitSan)) {
             activeTagChoice[group] = tag;
           }
@@ -774,10 +824,45 @@ async function generateOneNFT(
       }
     }
 
-    // Tambahkan tag group/subtag (tetap)
+    // Tambahkan tag group/subtag (dari rules)
     for (const [tag, subs] of Object.entries(tagsMap)) {
       for (const sub of subs) {
         metaAttrs.push({ trait_type: capitalize(tag), value: beautify(sub) });
+      }
+    }
+
+    // === Fallback ke allocConfig kalau tagsMap kosong
+    if (Object.keys(tagsMap).length === 0 && opts.allocConfig?.tags) {
+      for (const [tag, cfg] of Object.entries(opts.allocConfig.tags)) {
+        const pickedSubs = Object.keys(cfg.subtags || {});
+        if (pickedSubs.length > 0) {
+          // cek apakah sudah ada counter jalan
+          let chosen = pickedSubs.find(
+            (s) => (opts.allocState?.[tag]?.[s] || 0) > 0
+          );
+
+          if (!chosen) {
+            // fallback → ambil subtag random berdasarkan persentase allocConfig
+            const roll = Math.random() * 100;
+            let acc = 0;
+            for (const s of pickedSubs) {
+              acc += Number(cfg.subtags[s] || 0);
+              if (roll <= acc) {
+                chosen = s;
+                break;
+              }
+            }
+            // fallback terakhir → ambil aja subtag pertama
+            if (!chosen) chosen = pickedSubs[0];
+          }
+
+          if (chosen) {
+            metaAttrs.push({
+              trait_type: capitalize(tag),
+              value: beautify(chosen),
+            });
+          }
+        }
       }
     }
 
@@ -860,6 +945,9 @@ async function generateAllNFT(startId, count, contextTags = [], opts = {}) {
     const contextTagsBase = Array.isArray(contextTags) ? [...contextTags] : [];
     const tagIndex = buildTagIndex(traitRules, fileIndex);
 
+    const allocConfig = readAlloc();
+    const allocState = {};
+
     // === 1) MASUKKAN CUSTOM 1/1 DULUAN (pakai token_id urut) ===
     const customTokens = readCustomTokens();
     const useCount = Math.min(customTokens.length, count);
@@ -921,6 +1009,9 @@ async function generateAllNFT(startId, count, contextTags = [], opts = {}) {
             maxRerolls,
             contextTagsBase,
             tagIndex,
+            allocConfig,
+            allocState,
+            totalCount: count,
           });
           await checkpoint();
           currentProgress.done++;

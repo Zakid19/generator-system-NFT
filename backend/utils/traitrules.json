@@ -1,19 +1,37 @@
 {
   "showTo": {
     "head": {
-      "top_hat": ["male"],
-      "golden_skull_crown": ["male"],
-      "stewardess": ["male"],
-      "flat_cap": ["male"]
+      "top_hat": [
+        "male"
+      ],
+      "golden_skull_crown": [
+        "male"
+      ],
+      "stewardess": [
+        "male"
+      ],
+      "flat_cap": [
+        "male"
+      ]
     },
     "outfit": {
-      "wing_of_azazel": ["male"],
-      "dark_armor": ["male"],
-      "cloak": ["male"]
+      "wing_of_azazel": [
+        "male"
+      ],
+      "dark_armor": [
+        "male"
+      ],
+      "cloak": [
+        "male"
+      ]
     },
     "background": {
-      "abyss": ["male"],
-      "natura": ["female"]
+      "abyss": [
+        "male"
+      ],
+      "natura": [
+        "female"
+      ]
     }
   },
   "tags": {
@@ -452,137 +470,127 @@
   "global": {
     "enableDynamicContext": true
   },
-  "specific": [
-    {
-      "trait": "head",
-      "value": "lowkey_helmet",
-      "exclude_with": [
-        {
-          "trait": "face",
-          "value": "bearded_-_eternal",
-          "context": "male"
-        }
-      ]
-    }
-  ],
+  "specific": [],
   "weights": {
-    "Face__": {
-      "90's shock": 36,
-      "Cigar": 36,
-      "clown face": 36,
-      "Eye of Ra": 36,
-      "eye patch": 36,
-      "glasses": 36,
-      "Helix Nebula": 36,
-      "holo": 36,
-      "Monocle": 36,
-      "Normal - Geist": 37,
-      "Normal - Hell": 37,
-      "Normal - Noir": 37,
-      "Normal": 37,
-      "Noroi": 37,
-      "scream": 37,
-      "skull": 37,
-      "Slanderer": 37
+    "background__": {
+      "grey": 100,
+      "hyperliquid": 100,
+      "night": 100,
+      "pink": 100,
+      "purple": 100,
+      "yellow": 100
     },
-    "Face__Female": {
-      "lipstick": 620
+    "body__": {
+      "bali_bike_driver": 100,
+      "banana": 100,
+      "bhikku": 100,
+      "black_hoodie": 100,
+      "box": 100,
+      "chest_lace": 100,
+      "cop": 100,
+      "denim_jacket": 100,
+      "duckie": 100,
+      "fast_food_worker_dark": 100,
+      "fast_food_worker_red": 100,
+      "fish_suit": 100,
+      "green_hoodie": 100,
+      "jersey": 100,
+      "leather_jacket": 100,
+      "monkie": 100,
+      "nasa": 100,
+      "ninja": 100,
+      "niqab": 100,
+      "pink_hoodie": 100,
+      "pinkguy": 100,
+      "polo_shirt_-_dark": 100,
+      "polo_shirt_-_light": 100,
+      "pope": 100,
+      "pride_shirt": 100,
+      "puffer_jacket_-_purple": 100,
+      "puffer_jacket_-_red": 100,
+      "puffer_jacket_-_white": 100,
+      "safety": 100,
+      "ski_jacket": 100,
+      "suit_-_black": 100,
+      "suit_-_navy": 100,
+      "super": 100,
+      "tanktop": 100,
+      "track_suit_-_green": 100,
+      "track_suit_-_red": 100,
+      "track_suit_-_yellow": 100,
+      "turtleneck_-_black": 100,
+      "turtleneck_-_maroon": 100,
+      "yellow_hoodie": 100
     },
-    "Face__Male": {
-      "Bearded - Eternal": 310,
-      "stash": 310
+    "face__": {
+      "airpod": 100,
+      "bearded": 100,
+      "black_eye_club": 100,
+      "clown": 100,
+      "degeneracy": 100,
+      "doja_visor": 100,
+      "full_beard": 100,
+      "kiiro_visor": 100,
+      "monocle": 100,
+      "neko": 100,
+      "nerd": 100,
+      "normal": 100,
+      "possessed": 100,
+      "rosa_visor": 100,
+      "serious": 100,
+      "sleep": 100,
+      "sunglasses": 100,
+      "yawn": 100
     },
-    "Head__": {
-      "bandana": 44,
-      "clown": 44,
-      "cone": 44,
-      "crown": 44,
-      "flat cap": 44,
-      "Golden Skull Crown": 44,
-      "Head of Valak": 44,
-      "hook": 44,
-      "Horn of Baphomet": 44,
-      "Lowkey Helmet": 44,
-      "mafia hat": 44,
-      "pirates": 44,
-      "stewardess": 44,
-      "Top Hat": 44
+    "head__": {
+      "afro": 100,
+      "angel": 100,
+      "antenna": 100,
+      "arabian_scarf": 100,
+      "blue_checkmark": 100,
+      "broccoli": 100,
+      "comb-over": 100,
+      "cop_cap": 100,
+      "cosmic_bandana": 100,
+      "duck": 100,
+      "duct-taped_banana": 100,
+      "fast_food_worker_-_red": 100,
+      "fast_food_worker_cap_-_black": 100,
+      "fiery_fringe": 100,
+      "fuego": 100,
+      "green_baseball_cap": 100,
+      "headband": 100,
+      "long_hair_-_black": 100,
+      "long_hair_-_blonde": 100,
+      "mohawk": 100,
+      "mullet": 100,
+      "none": 100,
+      "planthead": 100,
+      "red_baseball_cap": 100,
+      "safety_helmet": 100,
+      "satan_horn": 100,
+      "shadow_crown": 100,
+      "shithead": 100,
+      "side_part": 100,
+      "stellar_strip_bandana": 100,
+      "straw_hat": 100,
+      "textured_quiff": 100,
+      "the_trump": 100,
+      "traffic_cone": 100
     },
-    "Head__Female": {
-      "Golden Goddess Hair": 124,
-      "Lust": 124,
-      "marlyn monrow": 124,
-      "Medusa's Hair": 124,
-      "Veil": 124
+    "type__female": {
+      "alien": 100,
+      "black": 100,
+      "simpson": 100,
+      "white": 100,
+      "yellow": 100
     },
-    "Head__Male": {
-      "co worker": 124,
-      "elvis parsley": 124,
-      "God's Hair": 124,
-      "Greed": 124,
-      "Lucifer Crown": 124
-    },
-    "Outfit__": {
-      "cloack mw": 44,
-      "Cloak": 44,
-      "Clothes": 44,
-      "coat m w": 44,
-      "Dark Armor": 44,
-      "Golden Armor": 44,
-      "jacket": 44,
-      "mummy wm": 44,
-      "mw black and white": 44,
-      "pirates crew": 44,
-      "robe wm": 44,
-      "scraf": 44,
-      "Skull": 44,
-      "Wing of Azazel": 44
-    },
-    "Outfit__Female": {
-      "dress female": 56,
-      "dress w": 56,
-      "dress": 56,
-      "Evil servant": 56,
-      "glamor dress": 56,
-      "Goddess Dress": 56,
-      "hypocrite": 56,
-      "Succubus": 56,
-      "women cloth": 56,
-      "women suit": 56,
-      "women top": 56
-    },
-    "Outfit__Male": {
-      "1.": 68,
-      "bike jacket": 69,
-      "chainz": 69,
-      "Corrupt": 69,
-      "jaz male": 69,
-      "monk": 69,
-      "Ragnarok": 69,
-      "vest": 69,
-      "with flower": 69
-    },
-    "Skin__Female": {
-      "Aphrodite": 124,
-      "Elf": 124,
-      "Geist": 124,
-      "Hell": 124,
-      "Noir": 124
-    },
-    "Skin__Male": {
-      "An": 124,
-      "Caishen": 124,
-      "Geist": 124,
-      "Hell": 124,
-      "Noir": 124
-    },
-    "Background__": {
-      "Abyss": 103,
-      "Heaven": 103,
-      "Hell": 103,
-      "Natura": 103,
-      "Nightmare": 104,
-      "Noir": 104
+    "type__male": {
+      "alien": 100,
+      "black": 100,
+      "simpson": 100,
+      "white": 100,
+      "yellow": 100
     }
   }
 }

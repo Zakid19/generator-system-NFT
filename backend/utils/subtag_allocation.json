@@ -1,0 +1,19 @@
+{
+  "tags": {
+    "meta": {
+      "mode": "percent",
+      "subtags": {
+        "eternal": 34,
+        "noir": 6,
+        "hell": 50,
+        "Geist": 10
+      },
+      "locked": {
+        "eternal": false,
+        "noir": false,
+        "hell": false,
+        "Geist": false
+      }
+    }
+  }
+}

@@ -6,6 +6,7 @@ const archiver = require("archiver");
 const multer = require("multer"); // ← PINDAH KE SINI
 
 const { buildFileIndex, readDrawOrder } = require("./generator");
+const { readAlloc, writeAlloc, planCountsFromPercent } = require("./utils/subtagAlloc");
 
 const json = express.json();
 
@@ -777,13 +778,18 @@ app.post("/api/generate", async (req, res) => {
 
 app.post("/api/generate-bulk", async (req, res) => {
   try {
-    const {
-      amount = 10,
-      start = 1,
-      context = [],
-      outWidth,
-      outHeight,
-    } = req.body || {};
+    // const {
+    //   amount = 10,
+    //   start = 1,
+    //   context = [],
+    //   outWidth,
+    //   outHeight,
+    // } = req.body || {};
+
+    const { amount = 10, start = 1, context = [], outWidth, outHeight } = req.body || {};
+    if (isNaN(amount) || amount < 1) {
+      return res.status(400).json({ error: "Invalid amount" });
+    }
 
     if (isNaN(amount) || amount < 1) {
       return res.status(400).json({ error: "Invalid amount" });
@@ -797,6 +803,30 @@ app.post("/api/generate-bulk", async (req, res) => {
       outWidth: sanitizeSize(outWidth, 1080),
       outHeight: sanitizeSize(outHeight, 1080),
     };
+
+    // 🔁 build subtag allocation plan per tag (counts), tanpa mengubah amount
+    const rules = fs.existsSync(traitRulesPath) ? JSON.parse(fs.readFileSync(traitRulesPath, "utf8")) : {};
+    const tagsNode = rules?.tags || {};
+    const allocAll = readAlloc().tags || {};
+    const plan = {}; // { [tag]: { [subtag]: remainingCount } }
+
+    for (const tag of Object.keys(tagsNode)) {
+      const node = allocAll[tag];
+      let mapping = node?.subtags;
+      // fallback: equal percent kalau belum ada config
+      if (!mapping) {
+        const subs = Object.keys(tagsNode[tag]?.subtags || {});
+        if (subs.length === 0) continue;
+        const eq = Math.floor(100 / subs.length);
+        mapping = Object.fromEntries(subs.map(s => [s, eq]));
+        const diff = 100 - Object.values(mapping).reduce((a,b)=>a+b,0);
+        if (diff !== 0) mapping[subs[0]] += diff;
+      }
+      plan[tag] = planCountsFromPercent(mapping, amount);
+    }
+
+    // kirim ke generator via opts
+    opts.subtagAllocPlan = plan;
 
     // Non-blocking generate (ga tungguin proses selesai)
     generateAllNFT(start, amount, Array.isArray(context) ? context : [], opts);
@@ -1575,6 +1605,62 @@ app.get("/api/rules/tags/coverage", async (req, res) => {
     console.error(e);
     res.status(500).json({ error: "Failed to compute tag coverage" });
   }
+});
+
+
+app.get("/api/subtag-allocation", (req, res) => {
+  const tag = String(req.query.tag || "").trim();
+  const j = readAlloc();
+  return res.json(tag ? (j.tags[tag] || null) : (j.tags || {}));
+});
+
+app.post("/api/subtag-allocation", express.json(), (req, res) => {
+  let { tag, mode = "percent", subtags = {}, locked = {} } = req.body || {};
+  tag = String(tag || "").trim();
+  if (!tag || typeof subtags !== "object")
+    return res.status(400).json({ error: "tag & subtags required" });
+
+  if (mode === "percent") {
+    const sum = Object.values(subtags).reduce((a,b)=>a + Number(b || 0), 0);
+    if (sum !== 100) return res.status(400).json({ error: "percent must sum to 100" });
+  }
+
+  const j = readAlloc();
+  j.tags[tag] = { mode, subtags, locked: locked || {} };
+  writeAlloc(j);
+  res.json({ ok: true, tag });
+});
+
+
+app.get("/api/subtag-plan", async (req, res) => {
+  const tag = String(req.query.tag || "").trim();
+  const amount = Number(req.query.amount || 0);
+  if (!tag || amount <= 0) return res.status(400).json({ error: "tag & amount required" });
+
+  // baca config
+  const alloc = readAlloc().tags?.[tag];
+
+  // kalau gak ada config, buat equal berdasarkan daftar subtag yg ada di traitRules.tags
+  let mapping = alloc?.subtags;
+  if (!mapping) {
+    let rules = {};
+    try {
+      rules = JSON.parse(fs.readFileSync(traitRulesPath, "utf8"));
+    } catch {}
+    const subs = Object.keys(rules?.tags?.[tag]?.subtags || {});
+    if (subs.length === 0) return res.json({ tag, amount, plan: [] });
+    const eq = Math.floor(100 / subs.length);
+    mapping = Object.fromEntries(subs.map(s => [s, eq]));
+    const diff = 100 - Object.values(mapping).reduce((a,b)=>a+b,0);
+    if (diff !== 0) mapping[subs[0]] += diff; // koreksi sisa
+  }
+
+  const counts = planCountsFromPercent(mapping, amount);
+  const plan = Object.entries(mapping).map(([name, pct]) => ({
+    subtag: name, percent: Number(pct), count: counts[name] || 0
+  }));
+
+  res.json({ tag, amount, plan });
 });
 
 app.listen(PORT, () => {

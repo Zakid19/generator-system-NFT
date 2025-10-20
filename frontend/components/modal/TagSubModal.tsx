@@ -6,7 +6,83 @@ import toast from "react-hot-toast";
 import { sanitize, beautify } from "@/lib/sanitize";
 import AppImage from "../ui/AppImage";
 
+import { useGeneratorState } from "@/lib/state"; // ✅ Tambahan
+
 type Trait = { type: string; value: string; context?: string; image?: string };
+
+// === NEW: types & helpers for allocation UI ===
+type AllocRow = { name: string; pct: number; locked?: boolean };
+
+function normalizeAlloc(rows: AllocRow[], edited: string, newPct: number) {
+  const cloned = (rows ?? []).map(r => ({ ...r }));
+  const target = cloned.find(r => r?.name === edited);
+  if (!target) return cloned; // safety guard
+
+  const others = cloned.filter(r => r?.name !== edited && !r?.locked);
+  const locked = cloned.filter(r => r?.name !== edited && r?.locked);
+
+  const sumLocked = locked.reduce((a,r)=>a + (r?.pct ?? 0), 0);
+  target.pct = Math.max(0, Math.min(100 - sumLocked, Math.round(newPct)));
+
+  const sumOthers = Math.max(0, 100 - sumLocked - target.pct);
+  const oldTotal = others.reduce((a,r)=>a + (r?.pct ?? 0), 0);
+
+  if (others.length === 0) return cloned;
+
+  // ganti nama variabel di sini
+  const proportional = others.map(r => {
+    const b = oldTotal > 0 ? ((r?.pct ?? 0) / oldTotal) * sumOthers : (1/others.length)*sumOthers;
+    return { name: r?.name ?? "", base: b };
+  });
+
+  const tmp = proportional.map(b => ({
+    ...b,
+    floor: Math.floor(b.base),
+    frac: b.base - Math.floor(b.base),
+  }));
+
+  const used = tmp.reduce((a,r)=>a + r.floor, 0);
+  const remain = Math.round(sumOthers - used);
+  tmp.sort((a,b)=> b.frac - a.frac);
+  const plan: Record<string, number> = Object.fromEntries(tmp.map(r => [r.name, r.floor]));
+  for (let i=0; i<remain; i++) {
+    const n = tmp[i % tmp.length].name;
+    plan[n] = (plan[n] || 0) + 1;
+  }
+
+  return cloned.filter(Boolean).map(r => {
+    if (r.name === edited) return { ...r, pct: target.pct };
+    if (r.locked) return r;
+    return { ...r, pct: plan[r.name] ?? 0 };
+  });
+}
+
+
+function countsFromPercent(rows: AllocRow[] | undefined, amount: number) {
+  const safeRows = (rows ?? []).filter((r): r is AllocRow => !!r && typeof r.name === "string");
+
+  if (safeRows.length === 0) return {}; // no subtags = return empty
+
+  const raw = safeRows.map(r => ({ name: r.name, base: ((r.pct ?? 0) * amount) / 100 }));
+  const tmp = raw.map(r => ({
+    ...r,
+    floor: Math.floor(r.base),
+    frac: r.base - Math.floor(r.base),
+  }));
+
+  const used = tmp.reduce((a, r) => a + r.floor, 0);
+  const remain = Math.max(0, amount - used);
+
+  tmp.sort((a, b) => b.frac - a.frac);
+  const out: Record<string, number> = Object.fromEntries(tmp.map(r => [r.name, r.floor]));
+
+  for (let i = 0; i < remain; i++) {
+    const n = tmp[i % tmp.length].name;
+    out[n] = (out[n] || 0) + 1;
+  }
+
+  return out;
+}
 
 export default function TagSubtagModal({
   baseUrl,
@@ -14,13 +90,20 @@ export default function TagSubtagModal({
   initialSubtag,
   traits,
   onClose,
+  // NEW: dipakai untuk preview count di Allocation panel (default 100)
+   amount: propAmount = 100, // tetap ada default
 }: {
   baseUrl: string;
   initialTag?: string;
   initialSubtag?: string;
   traits: Trait[];
   onClose: (changed: boolean) => void;
+  amount?: number;
 }) {
+
+  const storeAmount = useGeneratorState((s) => s.totalAmount);
+  const amount = storeAmount || propAmount;
+
   const [tag, setTag] = useState(initialTag || "");
   const [subtag, setSubtag] = useState(initialSubtag || "");
   const [saving, setSaving] = useState(false);
@@ -289,6 +372,79 @@ export default function TagSubtagModal({
     else setSelected((s) => [...s, payload]);
   }
 
+  // === NEW: Allocation state derived from current tag's subtags ===
+  const [allocRows, setAllocRows] = useState<AllocRow[]>([]);
+  const allocTotalPct = useMemo(
+    () => (allocRows ?? []).reduce((a, r) => a + (r?.pct ?? 0), 0),
+    [allocRows]
+  );
+  const allocPreview = useMemo(
+    () => countsFromPercent((allocRows ?? []).filter(Boolean), amount),
+    [allocRows, amount]
+  );
+
+  // Load allocation config or build equal when tag/subtags ready
+  useEffect(() => {
+    (async () => {
+      if (!tagValid) return;
+      const subs = Object.keys(serverTags[tag]?.subtags || {});
+      if (subs.length === 0) { setAllocRows([]); return; }
+
+      try {
+        const res = await fetch(`${baseUrl}/api/subtag-allocation?tag=${encodeURIComponent(tag)}`, { cache: "no-store" });
+        const cfg = await res.json();
+        if (cfg?.subtags) {
+          // map cfg to current subs; if missing/new => equalize
+          let rows: AllocRow[] = subs.map((name) => ({
+            name,
+            pct: Number(cfg.subtags[name] ?? 0),
+            locked: !!cfg.locked?.[name],
+          }));
+          // fix sum != 100 → equalize
+          const sum = rows.reduce((a,r)=>a+(r?.pct ?? 0),0);
+          if (sum !== 100) {
+            const eq = Math.floor(100 / rows.length);
+            rows = rows.map((r,i)=>({ ...r, pct: eq + (i===0 ? (100 - eq*rows.length) : 0) }));
+          }
+          setAllocRows(rows);
+        } else {
+          const eq = Math.floor(100 / subs.length);
+          const rows: AllocRow[] = subs.map((name, i) => ({
+            name, pct: eq + (i===0 ? (100 - eq*subs.length) : 0), locked: false
+          }));
+          setAllocRows(rows);
+        }
+      } catch {
+        // fallback equal
+        const eq = Math.floor(100 / subs.length);
+        const rows: AllocRow[] = subs.map((name, i) => ({
+          name, pct: eq + (i===0 ? (100 - eq*subs.length) : 0), locked: false
+        }));
+        setAllocRows(rows);
+      }
+    })();
+  }, [tag, serverTags, tagValid, baseUrl]);
+
+  async function saveAllocation() {
+    if (!tagValid) return toast.error("Isi Tag dulu.");
+    if ((allocRows ?? []).length === 0) return toast.error("Belum ada subtag untuk tag ini.");
+    if (allocTotalPct !== 100) return toast.error("Total % harus 100.");
+
+    const safe = (allocRows ?? []).filter(Boolean);
+    const subtagsObj = Object.fromEntries(safe.map(r => [r.name, r.pct]));
+    const lockedObj = Object.fromEntries(safe.map(r => [r.name, !!r.locked]));
+    const res = await fetch(`${baseUrl}/api/subtag-allocation`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tag: tag.trim(), mode: "percent", subtags: subtagsObj, locked: lockedObj }),
+    });
+    if (!res.ok) {
+      const msg = await res.text().catch(()=>"");
+      return toast.error(msg || "Gagal save allocation");
+    }
+    toast.success("Allocation saved!");
+  }
+
   return (
     <div className="fixed z-50 inset-0 bg-black/50 flex items-center justify-center overflow-hidden">
       <div className="bg-[#262626] rounded-lg p-6 w-[min(1100px,95vw)] max-h-[90vh] overflow-hidden drop-shadow-2xl border-4 flex flex-col">
@@ -400,7 +556,6 @@ export default function TagSubtagModal({
                         <div key={ctxKey} className="space-y-2">
                           {ctxKey !== "__noctx__" && (
                             <div className="text-xs uppercase opacity-70 px-1">
-                              {" "}
                               <span className="font-mono">{ctxKey}</span>
                             </div>
                           )}
@@ -414,35 +569,23 @@ export default function TagSubtagModal({
                               );
                               return (
                                 <button
-                                  key={`${t.type}::${t.value}::${
-                                    t.context || ""
-                                  }-${i}`}
+                                  key={`${t.type}::${t.value}::${t.context || ""}-${i}`}
                                   className={`flex flex-col items-center gap-3 border-2 border-white/20 px-3 py-2 text-left active:translate-y-1 cursor-pointer ${
                                     isPicked ? "outline outline-[3px]" : ""
                                   }`}
                                   onClick={() => toggleSelect(t)}
                                   role="option"
                                   aria-selected={isPicked}
-                                  title={`${beautify(t.type)} / ${beautify(
-                                    t.value
-                                  )}${t.context ? ` (${t.context})` : ""}`}
+                                  title={`${beautify(t.type)} / ${beautify(t.value)}${t.context ? ` (${t.context})` : ""}`}
                                 >
                                   <AppImage
-                                    path={`${baseUrl}/layers/${beautify(
-                                      t.type
-                                    )}${
-                                      t.context ? `/${sanitize(t.context)}` : ""
-                                    }/${t.value}.png`}
+                                    path={`${baseUrl}/layers/${beautify(t.type)}${t.context ? `/${sanitize(t.context)}` : ""}/${t.value}.png`}
                                     className="w-10 h-10 border"
                                     bgWhite={true}
                                     pixelated
                                     loading="lazy"
-                                    onError={(e) =>
-                                      (e.currentTarget.style.opacity = "0.3")
-                                    }
-                                    alt={`${beautify(t.type)} / ${beautify(
-                                      t.value
-                                    )}`}
+                                    onError={(e) => (e.currentTarget.style.opacity = "0.3")}
+                                    alt={`${beautify(t.type)} / ${beautify(t.value)}`}
                                   />
                                   <div className="min-w-0 text-center">
                                     <div className="font-semibold truncate text-wrap">
@@ -472,6 +615,78 @@ export default function TagSubtagModal({
               )}
             </div>
           </div>
+
+          {/* === NEW: SUBTAG ALLOCATION PANEL === */}
+          {tagValid && Object.keys(serverTags[tag]?.subtags || {}).length > 0 && (
+            <div className="mt-6 border-4 border-white/20 rounded-lg">
+              <div className="px-4 py-2 border-b border-white/10 bg-[#1f1f1f]">
+                <h4 className="text-2xl font-bold">Subtag Allocation (optional)</h4>
+                <div className="text-sm opacity-80">
+                  Amount: <b>{amount}</b> (tetap) • Total %:{" "}
+                  <b className={allocTotalPct===100 ? "text-green-400" : "text-red-400"}>
+                    {allocTotalPct}%
+                  </b>
+                </div>
+              </div>
+
+              <div className="p-4 space-y-2 max-h-[40vh] overflow-y-auto">
+                {Array.isArray(allocRows) && allocRows.filter(Boolean).length > 0 ? (
+                  allocRows.filter(Boolean).map((r, idx) => (
+                    <div key={r?.name || idx} className="grid grid-cols-12 items-center gap-3 bg-[#2e2e2e] rounded-lg p-3">
+                      <div className="col-span-3 font-mono truncate">{r?.name ?? "-"}</div>
+                      <div className="col-span-5 flex items-center gap-2">
+                        <input
+                          type="range" min={0} max={100} value={r?.pct ?? 0}
+                          onChange={(e)=> r && setAllocRows(prev => normalizeAlloc(prev, r.name, Number(e.target.value)))}
+                          className="w-full"
+                        />
+                        <input
+                          type="number" min={0} max={100} value={r?.pct ?? 0}
+                          onChange={(e)=> r && setAllocRows(prev => normalizeAlloc(prev, r.name, Number(e.target.value)))}
+                          className="w-16 bg-zinc-900 border border-zinc-700 rounded px-2 py-1"
+                        />
+                        <span>%</span>
+                      </div>
+                      <div className="col-span-2 text-right tabular-nums">
+                        {allocPreview[r?.name ?? ""] ?? 0} <span className="opacity-70">pcs</span>
+                      </div>
+                      <label className="col-span-2 flex items-center gap-2 justify-end cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={!!r?.locked}
+                          onChange={(e)=> r && setAllocRows(prev => prev.map(x => x.name===r.name ? { ...x, locked: e.target.checked } : x))}
+                        />
+                        <span className="opacity-80">lock</span>
+                      </label>
+                    </div>
+                  ))
+                ) : (
+                  <div className="opacity-70 text-sm">Belum ada subtag untuk tag ini.</div>
+                )}
+              </div>
+
+              <div className="p-4 flex items-center justify-end gap-3 border-t border-white/10">
+                <button
+                  className="px-4 py-2 rounded bg-zinc-700 hover:bg-zinc-600"
+                  onClick={() => {
+                    if (allocRows.length === 0) return;
+                    const eq = Math.floor(100 / allocRows.length);
+                    const eqRows = allocRows.map((r,i)=>({ ...r, pct: eq + (i===0 ? (100 - eq*allocRows.length) : 0), locked:false }));
+                    setAllocRows(eqRows);
+                  }}
+                >
+                  Reset Equal
+                </button>
+                <button
+                  disabled={allocRows.length===0 || allocTotalPct!==100}
+                  className={`px-4 py-2 rounded ${allocRows.length && allocTotalPct===100 ? "bg-emerald-600 hover:bg-emerald-500" : "bg-zinc-700 cursor-not-allowed"}`}
+                  onClick={saveAllocation}
+                >
+                  Save Allocation
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Footer */}
